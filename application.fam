@@ -1,0 +1,20 @@
+# For details & more options, see documentation/AppManifests.md in firmware repo
+
+App(
+    appid="mystery_flip",  # Must be unique
+    name="Mystery Flip",  # Displayed in UI
+    apptype=FlipperAppType.EXTERNAL,
+    entry_point="mystery_flip_app",
+    stack_size=2 * 1024,
+    fap_category="Misc",
+    fap_version=(0, 1),  # (major, minor)
+    fap_icon="mystery_flip.png",  # 10x10 1-bit PNG
+    fap_description="Pokémon Gold/Silver/Crystal mystery gift for the Flipper Zero",
+    fap_author="Brodan",
+    fap_weburl="https://github.com/brodan/mystery_flip",
+    fap_icon_assets="images",  # Image assets to compile for this application
+    requires=[
+        "infrared",
+        "gui",
+    ],
+)
