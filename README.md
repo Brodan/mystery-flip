@@ -12,3 +12,4 @@ TBD
 - https://bulbapedia.bulbagarden.net/wiki/Mystery_Gift
 - https://www.serebii.net/gs/mysterygift.shtml
 - https://github.com/logickworkshop/Flipper-IRDB/blob/main/Consoles/Nintendo/Gameboy/Pokemon_Silver_Mystery_Gift.ir
+- https://ilin.pt/stuff/fui-editor/
