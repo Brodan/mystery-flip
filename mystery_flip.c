@@ -1,111 +1,118 @@
 #include <furi.h>
-#include <furi_hal.h>
-
 #include <gui/gui.h>
-#include <input/input.h>
+#include <gui/view_dispatcher.h>
+#include <gui/scene_manager.h>
+#include <gui/modules/submenu.h>
 
-#include "mystery_flip_icons.h"
+typedef enum {
+    MysteryFlipMainMenuScene,
+    MysteryFlipSceneCount,
+} MysteryFlipScene;
 
-typedef struct {
-    uint8_t x, y;
-} ImagePosition;
+typedef enum {
+    MysteryFlipSubmenuView,
+} MysterFlipView;
 
-// static ImagePosition image_position = {.x = 0, .y = 0};
+typedef enum {
+    MainMenuIndexStart,
+    MainMenuIndexConfigure,
+} MainMenuIndex;
 
-// static int ho_oh_frame = 1;
+typedef struct App {
+    SceneManager* scene_manager;
+    ViewDispatcher* view_dispatcher;
+    Submenu* submenu;
+} App;
 
-// Screen is 128x64 px
-static void app_draw_callback(Canvas* canvas, void* ctx) {
-    UNUSED(ctx);
-
-    canvas_clear(canvas);
-    // canvas_draw_icon(canvas, image_position.x % 128, image_position.y % 64, &I_charizard);
-    canvas_draw_icon(canvas, 5, 11, &I_hooh_1);
-
-    canvas_draw_str(canvas, 83, 37, "Start");
-
-    canvas_draw_icon(canvas, 116, 30, &I_ButtonRight_4x7);
-    canvas_draw_icon(canvas, 74, 30, &I_ButtonLeft_4x7);
+void mystery_flip_main_menu_scene_on_enter(void* context) {
+    App* app = context;
+    submenu_add_item(app->submenu, "Start", MainMenuIndexStart, NULL, app);
+    submenu_add_item(app->submenu, "Configure", MainMenuIndexConfigure, NULL, app);
+    view_dispatcher_switch_to_view(app->view_dispatcher, MysteryFlipSubmenuView);
+}
+bool mystery_flip_main_menu_scene_on_event(void* context, SceneManagerEvent event) {
+    UNUSED(context);
+    UNUSED(event);
+    return false;
+}
+void mystery_flip_main_menu_scene_on_exit(void* context) {
+    UNUSED(context);
 }
 
-static void app_input_callback(InputEvent* input_event, void* ctx) {
-    furi_assert(ctx);
+void (*const basic_scenes_scene_on_enter_handlers[])(void*) = {
+    mystery_flip_main_menu_scene_on_enter,
+};
 
-    FuriMessageQueue* event_queue = ctx;
-    furi_message_queue_put(event_queue, input_event, FuriWaitForever);
+bool (*const basic_scenes_scene_on_event_handlers[])(void*, SceneManagerEvent) = {
+    mystery_flip_main_menu_scene_on_event,
+};
+
+void (*const basic_scenes_scene_on_exit_handlers[])(void*) = {
+    mystery_flip_main_menu_scene_on_exit,
+};
+
+static const SceneManagerHandlers basic_scenes_scene_manager_handlers = {
+    .on_enter_handlers = basic_scenes_scene_on_enter_handlers,
+    .on_event_handlers = basic_scenes_scene_on_event_handlers,
+    .on_exit_handlers = basic_scenes_scene_on_exit_handlers,
+    .scene_num = MysteryFlipSceneCount,
+};
+
+static bool basic_scene_custom_callback(void* context, uint32_t custom_event) {
+    furi_assert(context);
+    App* app = context;
+    return scene_manager_handle_custom_event(app->scene_manager, custom_event);
+}
+
+static bool basic_scene_back_event_callback(void* context) {
+    furi_assert(context);
+    App* app = context;
+    return scene_manager_handle_back_event(app->scene_manager);
+}
+
+static void basic_scene_tick_event_callback(void* context) {
+    furi_assert(context);
+    App* app = context;
+    scene_manager_handle_tick_event(app->scene_manager);
+}
+
+static App* app_alloc() {
+    App* app = malloc(sizeof(App));
+    app->scene_manager = scene_manager_alloc(&basic_scenes_scene_manager_handlers, app);
+    app->view_dispatcher = view_dispatcher_alloc();
+    view_dispatcher_enable_queue(app->view_dispatcher);
+    view_dispatcher_set_event_callback_context(app->view_dispatcher, app);
+    view_dispatcher_set_tick_event_callback(
+        app->view_dispatcher, basic_scene_tick_event_callback, 500);
+    view_dispatcher_set_custom_event_callback(app->view_dispatcher, basic_scene_custom_callback);
+    view_dispatcher_set_navigation_event_callback(
+        app->view_dispatcher, basic_scene_back_event_callback);
+
+    app->submenu = submenu_alloc(app->submenu);
+
+    view_dispatcher_add_view(
+        app->view_dispatcher, MysteryFlipSubmenuView, submenu_get_view(app->submenu));
+    return app;
+}
+
+static void app_free(App* app) {
+    furi_assert(app);
+    view_dispatcher_remove_view(app->view_dispatcher, MysteryFlipSubmenuView);
+    scene_manager_free(app->scene_manager);
+    view_dispatcher_free(app->view_dispatcher);
+    submenu_free(app->submenu);
+    free(app);
 }
 
 int32_t mystery_flip_app(void* p) {
     UNUSED(p);
-    FuriMessageQueue* event_queue = furi_message_queue_alloc(8, sizeof(InputEvent));
-
-    ViewPort* view_port = view_port_alloc();
-    view_port_draw_callback_set(view_port, app_draw_callback, view_port);
-    view_port_input_callback_set(view_port, app_input_callback, event_queue);
+    App* app = app_alloc();
 
     Gui* gui = furi_record_open(RECORD_GUI);
-    gui_add_view_port(gui, view_port, GuiLayerFullscreen);
+    view_dispatcher_attach_to_gui(app->view_dispatcher, gui, ViewDispatcherTypeFullscreen);
+    scene_manager_next_scene(app->scene_manager, MysteryFlipMainMenuScene);
+    view_dispatcher_run(app->view_dispatcher);
 
-    InputEvent event;
-
-    bool running = true;
-    while(running) {
-        if(furi_message_queue_get(event_queue, &event, 100) == FuriStatusOk) {
-            if((event.type == InputTypePress) || (event.type == InputTypeRepeat)) {
-                switch(event.key) {
-                case InputKeyLeft:
-                    // change text to right option
-                    break;
-                case InputKeyRight:
-                    // change text to left option
-                    //
-                    break;
-                case InputKeyUp:
-                    //
-                    break;
-                case InputKeyDown:
-                    //
-                    break;
-                case InputKeyOk:
-                    // start or change to config or exit
-                    break;
-                case InputKeyBack:
-                    running = false;
-                    break;
-                default:
-                    break;
-                }
-            }
-        }
-        view_port_update(view_port);
-    }
-
-    view_port_enabled_set(view_port, false);
-    gui_remove_view_port(gui, view_port);
-    view_port_free(view_port);
-    furi_message_queue_free(event_queue);
-
-    furi_record_close(RECORD_GUI);
-
+    app_free(app);
     return 0;
 }
-
-/*
-
-GUI for Start/Config/Exit Menu
-
-canvas_set_font(canvas, FontPrimary);
-
-canvas_draw_str(canvas, 87, 37, "Exit");
-OR
-canvas_draw_str(canvas, 80, 37, "Config");
-OR
-canvas_draw_str(canvas, 83, 37, "Start");
-
-canvas_draw_icon(canvas, 116, 30, &I_ButtonRight_4x7);
-canvas_draw_icon(canvas, 74, 30, &I_ButtonLeft_4x7);
-
-extern const Icon I_charizard;
-canvas_draw_icon(canvas, 2, -1, &I_charizard);
-
-*/
