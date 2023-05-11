@@ -13,3 +13,5 @@ TBD
 - https://www.serebii.net/gs/mysterygift.shtml
 - https://github.com/logickworkshop/Flipper-IRDB/blob/main/Consoles/Nintendo/Gameboy/Pokemon_Silver_Mystery_Gift.ir
 - https://ilin.pt/stuff/fui-editor/
+- https://blog.giolaq.dev/hello-world-of-flipper-zero
+- https://flipc.org/
