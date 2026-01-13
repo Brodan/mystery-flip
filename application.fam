@@ -5,7 +5,8 @@ App(
     name="Mystery Flip",  # Displayed in UI
     apptype=FlipperAppType.EXTERNAL,
     entry_point="mystery_flip_app",
-    stack_size=2 * 1024,
+    sources=["mystery_flip.c"],
+    stack_size=8 * 1024,
     fap_category="Infrared",
     fap_version=(0, 1),  # (major, minor)
     fap_icon="mystery_flip.png",  # 10x10 1-bit PNG
