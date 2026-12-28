@@ -5,17 +5,16 @@ App(
     name="Mystery Flip",  # Displayed in UI
     apptype=FlipperAppType.EXTERNAL,
     entry_point="mystery_flip_app",
-    sources=["mystery_flip.c"],
+    sources=["mystery_flip.c", "mg_protocol.c"],
     stack_size=8 * 1024,
     fap_category="Infrared",
-    fap_version=(0, 1),  # (major, minor)
+    fap_version=(0, 2),  # (major, minor)
     fap_icon="mystery_flip.png",  # 10x10 1-bit PNG
-    fap_description="Pokémon Gold/Silver/Crystal mystery gift for the Flipper Zero",
+    fap_description="Flipper Zero support for the Mystery Gift feature in Pokémon Gold/Silver/Crystal on Game Boy Color.",
     fap_author="Brodan",
     fap_weburl="https://github.com/brodan/mystery_flip",
     fap_icon_assets="images",  # Image assets to compile for this application
     requires=[
-        "infrared",
         "gui",
     ],
 )
