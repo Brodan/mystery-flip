@@ -8,7 +8,7 @@ App(
     sources=["mystery_flip.c", "mg_protocol.c"],
     stack_size=8 * 1024,
     fap_category="Infrared",
-    fap_version=(0, 2),  # (major, minor)
+    fap_version=(0, 3),  # (major, minor)
     fap_icon="mystery_flip.png",  # 10x10 1-bit PNG
     fap_description="Flipper Zero support for the Mystery Gift feature in Pokémon Gold/Silver/Crystal on Game Boy Color.",
     fap_author="Brodan",

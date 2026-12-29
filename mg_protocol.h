@@ -18,6 +18,7 @@ typedef struct {
     void (*led)(void* ctx, bool on);
     bool (*light)(void* ctx); // true while the IR receiver reports light
     void (*tx_lock)(void* ctx, bool lock); // guard timing-critical transmissions
+    bool (*cancelled)(void* ctx); // polled between transmissions, true ends the exchange
 } MgHal;
 
 typedef struct {

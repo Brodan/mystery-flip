@@ -54,6 +54,7 @@ typedef struct {
     bool light;
     bool seen; // receiver activity in the current step
     bool previous_seen;
+    bool cancelled; // the rest of the exchange runs through without waiting or sending
 } Session;
 
 static uint32_t now(Session* s) {
@@ -61,6 +62,7 @@ static uint32_t now(Session* s) {
 }
 
 static void poll_receiver(Session* s) {
+    if(s->hal->cancelled(s->hal->ctx)) s->cancelled = true;
     bool light = s->hal->light(s->hal->ctx);
     if(light == s->light) return;
     s->light = light;
@@ -71,7 +73,7 @@ static void poll_receiver(Session* s) {
 }
 
 static void listen_until(Session* s, uint32_t t) {
-    while(now(s) < t)
+    while(!s->cancelled && now(s) < t)
         poll_receiver(s);
 }
 
@@ -89,6 +91,7 @@ static void wait_until(Session* s, uint32_t t) {
 }
 
 static void pulse(Session* s, uint32_t t, uint32_t width) {
+    if(s->cancelled) return;
     wait_until(s, t);
     s->hal->led(s->hal->ctx, true);
     wait_until(s, t + width);
@@ -198,7 +201,7 @@ static void receive_payload(Session* s, uint16_t ones_estimate) {
         start + 3 * GB_MESSAGE + (all_bits + ones_estimate) * GB_BIT + PAYLOAD_REPLY_DELAY;
     uint32_t latest = start + 3 * GB_MESSAGE + (all_bits + 150) * GB_BIT;
 
-    for(;;) {
+    while(!s->cancelled) {
         poll_receiver(s);
         uint32_t t = now(s);
         bool tail_seen = s->last_edge >= earliest;
@@ -274,5 +277,6 @@ MgResult mg_exchange(
     // Goodbye. If the game gave up earlier, it stays silent here.
     become_sender(s, TX_LONG_PULSE);
     send_block(s, NULL, 0);
+    if(s->cancelled) s->result.confirmed = false;
     return s->result;
 }

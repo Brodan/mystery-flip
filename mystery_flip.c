@@ -113,8 +113,13 @@ enum {
     MainMenuConfigure,
 };
 
-// Sent by the link thread after each attempt. Must not clash with the menu indexes.
-#define LINK_ATTEMPT_EVENT 100
+// Sent by the link thread. Must not clash with the menu indexes.
+enum {
+    LinkAttemptEvent = 100, // After each attempt
+    LinkTimeoutEvent,
+};
+
+#define LINK_TIMEOUT_MS (60 * 1000)
 
 typedef struct App {
     SceneManager* scene_manager;
@@ -215,6 +220,15 @@ static void link_tx_lock(void* context, bool lock) {
     }
 }
 
+/*
+ * An exchange keeps the input service from running, so read the button directly. Ending
+ * the exchange lets the service notice the press and send the usual event.
+ */
+static bool link_cancelled(void* context) {
+    UNUSED(context);
+    return !furi_hal_gpio_read(&gpio_button_back); // Active low
+}
+
 static int32_t link_thread_callback(void* context) {
     App* app = context;
     // Only matters if the receiver can't see where the game's payload ends.
@@ -230,6 +244,7 @@ static int32_t link_thread_callback(void* context) {
         .led = link_led,
         .light = link_light,
         .tx_lock = link_tx_lock,
+        .cancelled = link_cancelled,
     };
 
     furi_hal_power_insomnia_enter();
@@ -237,6 +252,7 @@ static int32_t link_thread_callback(void* context) {
     furi_hal_gpio_init(&gpio_infrared_tx, GpioModeOutputPushPull, GpioPullNo, GpioSpeedVeryHigh);
     furi_hal_gpio_init(&gpio_infrared_rx, GpioModeInput, GpioPullNo, GpioSpeedLow);
 
+    const uint32_t link_started = furi_get_tick();
     while(!app->link_stop) {
         // Nothing else may delay a reply.
         furi_thread_set_current_priority(FuriThreadPriorityHighest);
@@ -257,9 +273,15 @@ static int32_t link_thread_callback(void* context) {
             app->link_result.steps,
             app->link_result.payload_end_detected ? "detected" : "estimated",
             app->link_result.confirmed ? "confirmed" : "not confirmed");
-        view_dispatcher_send_custom_event(app->view_dispatcher, LINK_ATTEMPT_EVENT);
+        view_dispatcher_send_custom_event(app->view_dispatcher, LinkAttemptEvent);
         if(app->link_result.confirmed) break;
-        furi_delay_ms(250);
+        if(furi_get_tick() - link_started >= furi_ms_to_ticks(LINK_TIMEOUT_MS)) {
+            view_dispatcher_send_custom_event(app->view_dispatcher, LinkTimeoutEvent);
+            break;
+        }
+        // Pause between attempts, so the rest of the system can catch up.
+        for(int i = 0; i < 25 && !app->link_stop; i++)
+            furi_delay_ms(10);
     }
 
     furi_hal_gpio_write(&gpio_infrared_tx, false);
@@ -284,19 +306,21 @@ static void mystery_flip_start_scene_on_enter(void* context) {
 
 static bool mystery_flip_start_scene_on_event(void* context, SceneManagerEvent event) {
     App* app = context;
-    if(event.type != SceneManagerEventTypeCustom || event.event != LINK_ATTEMPT_EVENT) {
-        return false;
-    }
-    if(app->link_result.confirmed) {
+    if(event.type != SceneManagerEventTypeCustom) return false;
+
+    if(event.event == LinkTimeoutEvent) {
+        popup_set_header(app->popup, "Timed out", 96, 14, AlignCenter, AlignBottom);
+        popup_set_text(app->popup, "Press Back\nto return", 96, 22, AlignCenter, AlignTop);
+    } else if(app->link_result.confirmed) {
         popup_set_header(app->popup, "Gift sent!", 96, 14, AlignCenter, AlignBottom);
         popup_set_text(app->popup, "Check your\nGame Boy", 96, 22, AlignCenter, AlignTop);
     } else {
         snprintf(
             app->link_text,
             sizeof(app->link_text),
-            "Watch your\nGame Boy\nAttempt %lu",
+            "Attempt %lu\n\nWatch your\nGame Boy",
             app->link_attempts);
-        popup_set_text(app->popup, app->link_text, 96, 22, AlignCenter, AlignTop);
+        popup_set_text(app->popup, app->link_text, 96, 20, AlignCenter, AlignTop);
     }
     return true;
 }

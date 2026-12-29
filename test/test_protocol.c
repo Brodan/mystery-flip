@@ -296,6 +296,11 @@ static bool h_light(void* c) { // remote-control receiver: delays and stretches 
     }
     return false;
 }
+static double cancel_at = 1e18;
+static bool h_cancelled(void* c) {
+    (void)c;
+    return ft >= cancel_at;
+}
 static void h_lock(void* c, bool l) {
     (void)c;
     (void)l;
@@ -308,7 +313,7 @@ static bool trial(
     int est,
     MgResult* r,
     const uint8_t* payload) {
-    MgHal hal = {NULL, h_now, h_led, h_light, h_lock};
+    MgHal hal = {NULL, h_now, h_led, h_light, h_lock, h_cancelled};
     game.n = 0;
     bool ok = false;
     unsigned seed = rand();
@@ -326,11 +331,41 @@ static bool trial(
     return ok;
 }
 
+/* Cancelling at any moment must end the exchange quickly with the LED off. */
+static bool test_cancel(void) {
+    MgHal hal = {NULL, h_now, h_led, h_light, h_lock, h_cancelled};
+    uint8_t payload[20];
+    mg_build_payload(payload, "FLIPPER", false, 0);
+    double full = 0, slowest = 0;
+    bool ok = true;
+    sensor = SENSOR_NONE;
+    for(cancel_at = 1e6; cancel_at > 0; cancel_at -= 1000) {
+        flip.n = 0;
+        ft = 0;
+        fled = false;
+        MgResult r = mg_exchange(&hal, payload, 0x90, 50);
+        if(ft < cancel_at) {
+            full = ft;
+            continue;
+        }
+        if(ft - cancel_at > slowest) slowest = ft - cancel_at;
+        if(fled || r.confirmed) ok = false;
+    }
+    cancel_at = 1e18;
+    ok = ok && full > 0 && slowest < 100000;
+    printf(
+        "cancel: %s (exchange %.0f ms, slowest stop %.0f ms)\n",
+        ok ? "ok" : "WRONG",
+        full / 1000,
+        slowest / 1000);
+    return ok;
+}
+
 int main(int argc, char** argv) {
     static const char* names[] = {"blind", "long pulses only", "smeared"};
     static const uint8_t regions[] = {0x90, 0x96, 0x99, 0x9A, 0x9F};
     static MgResult r;
-    int bad = !test_payload();
+    int bad = !test_payload() || !test_cancel();
     // Optional argument: run a single sensor mode (0-2), so modes can run in parallel.
     int only = argc > 1 ? atoi(argv[1]) : -1;
     for(sensor = 0; sensor < 3; sensor++) {
